@@ -41,5 +41,3 @@ The draft replaces the entire README. Keep your introduction, badges and any lin
 Scores reflect documentation, engineering, audience and project summaries. They are estimates. Shared topics group projects first. Remaining active projects with descriptions and readable READMEs can become pins. Proposed pins stay out of the draft to avoid repetition. If all projects are pinned, the draft links to your repositories.
 
 Check pins on GitHub yourself. Rate limits or missing READMEs can affect rankings. Optionally create a local `copy.json` beside `curator.py` to override summaries by repository name, for example `{"example": "Explore weather data."}`. Keep local changes and saved reviews private.
-
-Run `python3 -B -m unittest discover -v` for offline tests.
