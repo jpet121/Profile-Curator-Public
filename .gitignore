@@ -2,3 +2,4 @@ __pycache__/
 .venv/
 reviews/
 review-*/
+/copy.json

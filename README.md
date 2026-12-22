@@ -28,6 +28,18 @@ A local review shows project scores, proposed pins and a README diff.
 
 Nothing is published. Missing READMEs and GitHub rate limits can affect scores.
 
-## Help
+## Save a review
 
-For setup, limitations and tests, see the [user guide](GUIDE.md).
+The browser preview is temporary. Keep the terminal open during your review. On Windows you can also double-click `Start.cmd`.
+
+To save a review, run `python3 curator.py octocat --open --output reviews` with your own username. Each run creates a folder containing the review, original README, draft, diff and scores. Without --output the preview is temporary.
+
+## Review before publishing
+
+The draft replaces the entire README. Keep your introduction, badges and any links you still want. Without a public repository matching your username, the comparison starts from an empty page.
+
+Scores reflect documentation, engineering, audience and project summaries. They are estimates. Shared topics group projects first. Remaining active projects with descriptions and readable READMEs can become pins. Proposed pins stay out of the draft to avoid repetition. If all projects are pinned, the draft links to your repositories.
+
+Check pins on GitHub yourself. Rate limits or missing READMEs can affect rankings. Optionally create a local `copy.json` beside `curator.py` to override summaries by repository name, for example `{"example": "Explore weather data."}`. Keep local changes and saved reviews private.
+
+Run `python3 -B -m unittest discover -v` for offline tests.

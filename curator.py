@@ -258,6 +258,16 @@ def _diff(original, draft):
                     for line in lines)
 
 
+def load_edits():
+    try:
+        edits = json.loads((HOME / 'copy.json').read_text(encoding='utf8'))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(edits, dict) or not all(isinstance(v, str) for v in edits.values()):
+        raise ValueError('Use a JSON object with text summaries in copy.json.')
+    return edits
+
+
 def scan():
     repos = inventory()
     profile = repos.pop(f"{USER}/{USER}", None)
@@ -274,7 +284,7 @@ def scan():
         docs = pool.map(readme, repos.values())
         rows = {k: assess(repos[k], doc) for k, doc in zip(repos, docs)}
     groups = place(rows)
-    edits = json.loads((HOME / 'copy.json').read_text(encoding='utf8'))
+    edits = load_edits()
     draft = markdown(groups, rows, edits)
     if not draft.strip():
         draft = f'# {USER}\n\nSee my [public repositories]({SITE}?tab=repositories).\n'

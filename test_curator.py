@@ -132,14 +132,16 @@ class Tests(unittest.TestCase):
         self.assertEqual(sorted(sum(groups.values(), [])), sorted(rows))
 
     def test_copy(self):
-        edits = json.loads((c.HOME / 'copy.json').read_text())
-        for name, text in edits.items():
-            self.assertLessEqual(len(text), 160)
-            self.assertNotIn(chr(8212), text)
-            rows = {name: c.assess(project(name), 'tests')}
-            md = c.markdown({c.OTHER: [name]}, rows, edits)
-            self.assertEqual(len(md.splitlines()), 4)
-        self.assertNotIn(chr(8212), c.copy_for(dict(name='new', description='Check — results'), {}))
+        with tempfile.TemporaryDirectory() as folder, patch.object(c, 'HOME', Path(folder)):
+            self.assertEqual(c.load_edits(), {})
+            path = Path(folder) / 'copy.json'
+            path.write_text('{"demo": "Custom summary"}', encoding='utf8')
+            row = c.assess(project('demo'), 'tests')
+            self.assertEqual(c.copy_for(row, c.load_edits()), 'Custom summary')
+            path.write_text('{"demo": 5}', encoding='utf8')
+            with self.assertRaises(ValueError):
+                c.load_edits()
+        self.assertNotIn(chr(8212), c.copy_for(dict(name='new', description='Check \u2014 results'), {}))
 
     def test_safe_failure(self):
         with tempfile.TemporaryDirectory() as folder:
