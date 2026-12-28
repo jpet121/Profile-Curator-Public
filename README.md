@@ -38,6 +38,23 @@ To save a review, run `python3 curator.py octocat --open --output reviews` with 
 
 The draft replaces the entire README. Keep your introduction, badges and any links you still want. Without a public repository matching your username, the comparison starts from an empty page.
 
-Scores reflect documentation, engineering, audience and project summaries. They are estimates. Shared topics group projects first. Remaining active projects with descriptions and readable READMEs can become pins. Proposed pins stay out of the draft to avoid repetition. If all projects are pinned, the draft links to your repositories.
+Scores reflect engineering, AI relevance, business value and recruiter information. They are estimates. Profile Curator groups matching workflow, Codex and domain projects before shared topics. Remaining active projects with descriptions and readable READMEs can become pins. Proposed pins stay out of the draft to avoid repetition. If all projects are pinned, the draft links to your repositories.
 
 Check pins on GitHub yourself. Rate limits or missing READMEs can affect rankings. Optionally create a local `copy.json` beside `curator.py` to override summaries by repository name, for example `{"example": "Explore weather data."}`. Keep local changes and saved reviews private.
+
+## Check the scores
+
+Verify claims separately. Scores estimate public evidence. Missing details can lower scores.
+
+- Engineering. Tests 10, verification 10, language 5.
+- AI relevance. Artificial intelligence focus 15, related README terms 10.
+- Business. Audience 10, problem 10, control or efficiency 5.
+- Recruiter. Summary 10, example or setup 10, topics 5.
+
+The curator groups workflow projects first, then Codex tools.
+Other sections need two projects in one domain or three sharing a multiword topic.
+Only projects scoring at least 40 qualify for these additional sections.
+Pin up to six remaining projects with descriptions and README files.
+Break ties by name. Find archives, forks and overflow under More projects.
+
+In a Git clone, run `python3 -B -m unittest -v` for offline tests.

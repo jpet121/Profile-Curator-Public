@@ -112,6 +112,10 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.inventory()
 
+    def test_flow(self):
+        rows = {'demo-user/'+n: c.assess(project(n), 'tests') for n in reversed(c.ORDER)}
+        self.assertEqual(c.place(rows)[c.FLOW], list(rows)[::-1])
+
     def test_no_profile(self):
         with patch.object(c, 'inventory', return_value={}), patch.object(c, 'live_pins', return_value=[]):
             files = c.scan()

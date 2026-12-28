@@ -35,8 +35,21 @@ def configure(username):
 
 
 
+FLOW = 'AI-Assisted Solution Build Workflow'
+CODEX = 'Codex Context and Skill Tools'
 PINS = 'Proposed pins'
 OTHER = 'More projects'
+ORDER = ['requirements-tasker', 'simplest-solution-tasker', 'human-workflow-tasker',
+         'build-quality-and-cleanup', '100x-quality-speed', 'clean-code-docs']
+GROUPS = {
+    'Oracle Cloud and HCM': r'\boracle\b',
+    'Data engineering': r'\b(etl|data pipeline|data warehouse|apache spark)\b',
+    'AI evaluation and governance': r'\b(ai governance|model evaluation|ai safety|ai audit)\b',
+    'Developer tools for GitHub': r'\bgithub (actions|profile|readme|api)\b',
+    'Document processing': r'\b(pdf|ocr|document conversion)\b',
+}
+
+
 def get(url):
     request = urllib.request.Request(url, headers={'User-Agent': 'Profile-Curator/1'})
     try:
@@ -48,7 +61,8 @@ def get(url):
 
 def _check_record(repo):
     if (not isinstance(repo, dict) or not isinstance(repo.get("full_name"), str)
-            or not isinstance(repo.get("name"), str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", repo["name"]) or repo["name"] in (".", "..")
+            or not isinstance(repo.get("name"), str) or not re.fullmatch(r'[A-Za-z0-9_.-]+', repo["name"])
+            or repo["name"] in ('.', '..')
             or not isinstance(repo.get("private"), bool)):
         raise ValueError("Invalid repository record.")
 
@@ -107,8 +121,8 @@ def assess(repo, doc):
         'Engineering': [(10, 'tests', r'\b(tests?|pytest|unittest)\b', body),
                         (10, 'verification', r'verif|benchmark|baseline', body),
                         (5, 'language', '.', repo.get('language') or '')],
-        'Documentation': [(15, 'overview', r'\S.{60}', body),
-                          (10, 'usage', r'usage|tutorial|how to|walkthrough|guide', body)],
+        'AI relevance': [(15, 'AI focus', r'\b(ai|llm|codex|gpt|machine learning)\b', focus),
+                         (10, 'AI workflow', r'\b(agent|prompt|codex|ai assistant|model|ai workflow)s?\b', body)],
         'Business': [(10, 'audience', r'who it helps|intended for|who should', body),
                      (10, 'problem', r'why it matters|business value|problem|use case', body),
                      (5, 'control or efficiency', r'check|audit|review|automate|batch|resum|recover|approv', focus)],
@@ -143,6 +157,12 @@ def place(rows):
             for key in keys:
                 del pool[key]
 
+    take(FLOW, lambda k: k.split('/')[1] in ORDER)
+    groups.get(FLOW, []).sort(key=lambda k: ORDER.index(k.split('/')[1]))
+    take(CODEX, lambda k: re.search(r'\bcodex\b', rows[k]['focus'])
+         and re.search('context|skill|instruction|token|detox|session', rows[k]['focus']))
+    for title, pattern in GROUPS.items():
+        take(title, lambda k: rows[k]['score'] >= 40 and re.search(pattern, rows[k]['focus']), 2)
     topics = {}
     for k in pool:
         for topic in rows[k]['topics']:
@@ -175,10 +195,15 @@ def markdown(groups, rows, edits):
         if title == PINS:
             continue
         lines.extend(['## ' + title, ''])
+        if title == FLOW:
+            lines.extend(['Use each tool separately or follow these steps to build and test a solution.', ''])
+        if title == 'Oracle Cloud and HCM':
+            lines.extend(['Check proposals and calendar changes for Oracle Human Capital Management (HCM) and Enterprise Resource Planning (ERP).', ''])
         for i, key in enumerate(keys, 1):
             row = rows[key]
             name = row['name']
-            label = name.replace('-', ' ')
+            label = {'100x-quality-speed': '100X Quality & Speed',
+                     'K12-Calendar-Launcher': 'K–12 Calendar Launcher'}.get(name, name.replace('-', ' '))
             label = label.replace('_', r'\_')
             text = escape(copy_for(row, edits), quote=False)
             text = re.sub(r'([\\*_\[\]`~])', r'\\\1', text)
@@ -237,7 +262,7 @@ summary{{cursor:pointer}}pre{{white-space:pre-wrap}}body{{overflow-wrap:anywhere
 <details><summary>Compare changes</summary><pre>{escape(delta) or 'No changes'}</pre></details></header>
 <h2>Pin changes</h2><p>Current · {escape(current)}</p>{changes}
 <p>Proposed · {escape(', '.join(proposed) or 'None')}</p>
-<p>Apply both together.</p>
+<p>Update pins and README together to avoid duplicates.</p>
 <h2>Project review</h2>Estimates from public text.
 {''.join(cards_for(groups, rows, edits))}</html>"""
 
@@ -268,28 +293,34 @@ def load_edits():
     return edits
 
 
-def scan():
+def _load_projects():
     repos = inventory()
     profile = repos.pop(f"{USER}/{USER}", None)
-    for repo in repos.values():
+    for repo in ([profile] if profile else []) + list(repos.values()):
         branch = repo.get('default_branch')
         if not isinstance(branch, str) or not branch.strip():
             raise ValueError('Invalid default branch.')
     if not all(map(_valid_metadata, repos.values())):
         raise ValueError('Invalid repository metadata.')
+    return profile, repos
+
+
+def scan():
+    edits = load_edits()
+    profile, repos = _load_projects()
     original = readme(profile) if profile else ''
     if profile and not original.strip():
         raise ValueError('Cannot compare the profile. Retry later.')
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         docs = pool.map(readme, repos.values())
+        pending = pool.submit(live_pins) if len(repos) > 1 else None
         rows = {k: assess(repos[k], doc) for k, doc in zip(repos, docs)}
     groups = place(rows)
-    edits = load_edits()
     draft = markdown(groups, rows, edits)
     if not draft.strip():
         draft = f'# {USER}\n\nSee my [public repositories]({SITE}?tab=repositories).\n'
     delta = _diff(original, draft)
-    pins = live_pins()
+    pins = pending.result() if pending else live_pins()
     page = report(groups, rows, edits, pins, delta)
     data = dict(groups=groups, rows=rows, current_pins=pins)
     return {'original.md': original, 'README.md': draft, 'changes.diff': delta,
