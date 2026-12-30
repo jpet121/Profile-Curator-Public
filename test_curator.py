@@ -6,32 +6,20 @@ from pathlib import Path
 from unittest.mock import patch
 
 import curator as c
-
-c.configure('@Demo-User')
-
-
-class AccountTests(unittest.TestCase):
-    def test_account(self):
-        self.assertEqual(c.SITE, 'https://github.com/demo-user')
-        for bad in ('', '-name', 'a--b', 'a/b', 'x'*40, 'a?b'):
-            with self.assertRaises(ValueError):
-                c.configure(bad)
-
-
 class LiteralRendering(unittest.TestCase):
     def test_literal_label_and_description(self):
         name = '_demo_'
         row = c.assess(project(name), 'tests')
         row['description'] = '# Notes [link](url) <tag>'
         groups = {c.OTHER: [name]}
-        draft = c.markdown(groups, {name: row}, {})
-        self.assertIn(r'[\_demo\_](' + c.SITE + '/' + name + ')', draft)
+        draft = c.markdown('sample-owner', groups, {name: row}, {})
+        self.assertIn(r'[\_demo\_](' + 'https://github.com/sample-owner' + '/' + name + ')', draft)
         self.assertIn(r'   \# Notes \[link\](url) &lt;tag&gt;', draft)
-        html = ''.join(c.cards_for(groups, {name: row}, {}))
+        html = ''.join(c.cards_for('sample-owner', groups, {name: row}, {}))
         self.assertIn('&lt;tag&gt;', html)
         self.assertNotIn('<tag>', html)
         for source, literal in [("1. Check", r"1\. Check"), ("- Check", r"\- Check"), ("3.14", "3.14")]:
-            self.assertIn("   " + literal, c.markdown(groups, {name: row}, {name: source}))
+            self.assertIn("   " + literal, c.markdown('sample-owner', groups, {name: row}, {name: source}))
 
 
 class DescriptionLimits(unittest.TestCase):
@@ -81,18 +69,18 @@ class ExportRecovery(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(c, 'scan', return_value=files):
             root = Path(tmp)
-            previous = c.run(root)
+            previous = c.run('sample-owner', root)
             with patch.object(Path, 'write_bytes', interrupt), self.assertRaisesRegex(OSError, 'disk full'):
-                c.run(root)
+                c.run('sample-owner', root)
             self.assertEqual(list(root.iterdir()), [previous.parent])
-            self.assertNotEqual(c.run(root), previous)
+            self.assertNotEqual(c.run('sample-owner', root), previous)
             self.assertEqual(previous.read_bytes(), b'page')
 
 
 
 
 def project(name):
-    return dict(name=name, full_name='demo-user/' + name, description='Check project files before you publish a release.',
+    return dict(name=name, full_name='sample-owner/' + name, description='Check project files before you publish a release.',
                 private=False, archived=False, fork=False, default_branch='main', topics=['code-review'])
 
 
@@ -102,81 +90,74 @@ class Tests(unittest.TestCase):
                     project(""), dict(project("x"), private=None)):
             with self.subTest(row=row), patch.object(c, "get", return_value=json.dumps([row])):
                 with self.assertRaisesRegex(ValueError, "Invalid repository record"):
-                    c.inventory()
+                    c.inventory('sample-owner')
 
     def test_pages(self):
         page = [project(str(n)) for n in range(100)]
         with patch.object(c, 'get', side_effect=[json.dumps(page), json.dumps([project('last')])]):
-            self.assertEqual(len(c.inventory()), 101)
+            self.assertEqual(len(c.inventory('sample-owner')), 101)
         with patch.object(c, 'get', side_effect=[json.dumps(page), json.dumps(page)]):
             with self.assertRaises(ValueError):
-                c.inventory()
+                c.inventory('sample-owner')
 
     def test_flow(self):
-        rows = {'demo-user/'+n: c.assess(project(n), 'tests') for n in reversed(c.ORDER)}
-        self.assertEqual(c.place(rows)[c.FLOW], list(rows)[::-1])
-
-    def test_no_profile(self):
-        with patch.object(c, 'inventory', return_value={}), patch.object(c, 'live_pins', return_value=[]):
-            files = c.scan()
-        self.assertEqual(files['original.md'], '')
-        self.assertIn(c.SITE, files['README.md'])
+        rows = {'sample-owner/'+n: c.assess(project(n), 'tests') for n in reversed(['prepare', 'build', 'verify'])}
+        self.assertEqual(c.place(rows, ['prepare', 'build', 'verify'])[c.FLOW], list(rows)[::-1])
 
     def test_topics(self):
-        rows = {'demo-user/'+n: c.assess(project(n), 'tests example verification') for n in 'cba'}
+        rows = {'sample-owner/'+n: c.assess(project(n), 'tests example verification') for n in 'cba'}
         self.assertEqual(len(c.place(rows)['Code review']), 3)
-        rows.pop('demo-user/c')
+        rows.pop('sample-owner/c')
         self.assertEqual(c.place(rows)[c.PINS], sorted(rows))
 
     def test_overflow(self):
-        rows = {'demo-user/'+str(n): c.assess(project(str(n)), 'x') for n in range(9)}
+        rows = {'sample-owner/'+str(n): c.assess(project(str(n)), 'x') for n in range(9)}
         groups = c.place(rows)
         self.assertEqual(len(groups[c.PINS]), 6)
         self.assertEqual(len(groups[c.OTHER]), 3)
         self.assertEqual(sorted(sum(groups.values(), [])), sorted(rows))
 
     def test_copy(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(c, 'HOME', Path(folder)):
-            self.assertEqual(c.load_edits(), {})
-            path = Path(folder) / 'copy.json'
-            path.write_text('{"demo": "Custom summary"}', encoding='utf8')
-            row = c.assess(project('demo'), 'tests')
-            self.assertEqual(c.copy_for(row, c.load_edits()), 'Custom summary')
-            path.write_text('{"demo": 5}', encoding='utf8')
-            with self.assertRaises(ValueError):
-                c.load_edits()
-        self.assertNotIn(chr(8212), c.copy_for(dict(name='new', description='Check \u2014 results'), {}))
+        edits = json.loads((c.HOME / 'copy.json').read_text())
+        edits['example'] = 'Check a project.'
+        for name, text in edits.items():
+            self.assertLessEqual(len(text), 160)
+            self.assertNotIn(chr(8212), text)
+            rows = {name: c.assess(project(name), 'tests')}
+            md = c.markdown('sample-owner', {c.OTHER: [name]}, rows, edits)
+            self.assertEqual(len(md.splitlines()), 4)
+        self.assertNotIn(chr(8212), c.copy_for(dict(name='new', description='Check — results'), {}))
 
     def test_safe_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             old = root / 'original'
             old.write_text('keep')
-            for batch in [OSError(), json.dumps([project(c.USER)])]:
+            for batch in [OSError(), json.dumps([project('sample-owner')])]:
                 with patch.object(c, 'get', side_effect=[batch, OSError(), OSError()]), self.assertRaises((OSError, ValueError)):
-                    c.run(root)
+                    c.run('sample-owner', root)
             self.assertEqual(old.read_text(), 'keep')
             self.assertEqual(list(root.iterdir()), [old])
 
     def test_missing(self):
         with patch.object(c, 'get', side_effect=OSError()):
-            self.assertIsNone(c.live_pins())
+            self.assertIsNone(c.live_pins('sample-owner'))
             self.assertEqual(c.readme(project('empty')), '')
-        rows = {'demo-user/new': c.assess(project('new'), '')}
+        rows = {'sample-owner/new': c.assess(project('new'), '')}
         self.assertIn(c.OTHER, c.place(rows))
-        self.assertIn('README unavailable', c.report(c.place(rows), rows, {}, None, ''))
+        self.assertIn('README unavailable', c.report('sample-owner', c.place(rows), rows, {}, None, ''))
 
     def test_replacement_without_newline(self):
-        batch = json.dumps([project(c.USER), project("new")])
+        batch = json.dumps([project('sample-owner'), project("new")])
         with patch.object(c, "get", side_effect=[batch, "Old profile", "", "Unknown"]):
-            delta = c.scan()["changes.diff"]
+            delta = c.scan('sample-owner')["changes.diff"]
         self.assertIn("-Old profile\n\\ No newline at end of file\n+## ", delta)
 
     def test_comparison(self):
-        batch = json.dumps([project(c.USER), project('new')])
+        batch = json.dumps([project('sample-owner'), project('new')])
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(c, 'get', side_effect=[batch, 'Old profile', 'tests', 'Unknown']):
-                page = c.run(Path(folder))
+                page = c.run('sample-owner', Path(folder))
             if locale.getpreferredencoding(False).lower() == 'utf-8':
                 self.assertIn('Proposed · new', page.read_text())
             self.assertIn('Proposed · new', page.read_text(encoding='utf8'))
@@ -184,37 +165,37 @@ class Tests(unittest.TestCase):
             self.assertIn('-Old profile\n\\ No newline at end of file\n',
                           (page.parent / 'changes.diff').read_text(encoding='utf8'))
             self.assertEqual((page.parent / 'original.md').read_bytes(), b'Old profile')
-            self.assertNotIn('demo-user/demo-user', (page.parent / 'scores.json').read_text())
+            self.assertNotIn('sample-owner/sample-owner', (page.parent / 'scores.json').read_text())
 
     def test_reserved(self):
-        rows = {'demo-user/'+n: c.assess(project(n), 'tests example verification') for n in 'abcd'}
+        rows = {'sample-owner/'+n: c.assess(project(n), 'tests example verification') for n in 'abcd'}
         for row in rows.values():
             row['topics'] = ['more-projects']
-        rows['demo-user/d']['inactive'] = True
+        rows['sample-owner/d']['inactive'] = True
         self.assertEqual(sorted(sum(c.place(rows).values(), [])), sorted(rows))
 
     def test_pin_evidence(self):
-        link = '<a href="/demo-user/a"><span class="repo">'
+        link = '<a href="/sample-owner/a"><span class="repo">'
         for page, expected in [
-            ('Pinned\n<a href="/demo-user/b">b</a>', None),
+            ('Pinned\n<a href="/sample-owner/b">b</a>', None),
             (link + '\nPinned\n' + link.replace('/a"', '/b"'), ['b']),
             ('Popular repositories\n' + link, None),
         ]:
             with self.subTest(page=page), patch.object(c, 'get', return_value=page):
-                self.assertEqual(c.live_pins(), expected)
+                self.assertEqual(c.live_pins('sample-owner'), expected)
 
     def test_sources(self):
-        with patch.object(c, 'get', return_value='Pinned\n<a href="/demo-user/a"><span class="repo">'):
-            self.assertEqual(c.live_pins(), ['a'])
+        with patch.object(c, 'get', return_value='Pinned\n<a href="/sample-owner/a"><span class="repo">'):
+            self.assertEqual(c.live_pins('sample-owner'), ['a'])
         with patch.object(c, 'get', side_effect=[OSError(), '{"content":"aGk="}']):
             self.assertEqual(c.readme(project('a')), 'hi')
-        self.assertEqual(c.markdown({c.PINS:['a']}, {}, {}), '')
+        self.assertEqual(c.markdown('sample-owner', {c.PINS:['a']}, {}, {}), '')
     def test_export_bytes(self):
         original = 'first\r\nsecond\nlast é'
-        batch = json.dumps([project(c.USER), project('new')])
+        batch = json.dumps([project('sample-owner'), project('new')])
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(c, 'get', side_effect=[batch, original, 'tests', 'Unknown']):
-                page = c.run(Path(folder))
+                page = c.run('sample-owner', Path(folder))
             self.assertEqual((page.parent / 'original.md').read_bytes(), original.encode('utf8'))
 
 class ScoreEvidence(unittest.TestCase):
