@@ -184,6 +184,7 @@ def assess(repo, doc):
         ratings[label] = [subtotal, ', '.join(reasons)]
         score += subtotal
     return dict(name=repo['name'], focus=focus, topics=topics, description=desc, ratings=ratings,
+                readme_summary=editorial.readme_summary(doc),
                 readme_title=editorial.project_title(doc, repo['name']), score=score, missing=not doc.strip(),
                 inactive=repo['archived'] or repo['fork'])
 
@@ -288,6 +289,8 @@ def organize(rows, order=(), rules=()):
 
 
 def copy_for(row, edits):
+    if 'readme_summary' in row:
+        return row['readme_summary'] or 'Review this repository before describing it.'
     if row['name'] not in edits and row.get('profile_copy'):
         return row['profile_copy']
     text = ' '.join(edits.get(row['name'], row['description']).split())
@@ -435,16 +438,6 @@ def _diff(original, draft):
                     for line in lines)
 
 
-def _load_descriptions(directory):
-    path = directory / 'copy.json'
-    if not path.exists():
-        return {}
-    edits = json.loads(path.read_text(encoding='utf8'))
-    if not isinstance(edits, dict) or not all(isinstance(v, str) for v in edits.values()):
-        raise ValueError('Use a JSON object with text descriptions in copy.json.')
-    return edits
-
-
 def _load_projects(user, allow_new=False):
     try:
         repos = inventory(user)
@@ -477,7 +470,7 @@ def workflow(directory=None):
 def scan(user, *, allow_new=False):
     user = username(user)
     directory = DATA / 'accounts' / user
-    edits = _load_descriptions(directory)
+    edits = {}
     profile, repos = _load_projects(user, allow_new)
     original = readme(profile, preserve_bom=True) if profile else ''
     if profile and not original.removeprefix('\ufeff').strip():

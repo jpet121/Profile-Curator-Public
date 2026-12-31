@@ -1,16 +1,12 @@
 # Profile Curator
 
-Run a local GitHub profile review, compare proposed pins and preview a new profile README.
+Review your GitHub profile locally. Compare up to six suggested pins and preview projects grouped by workflow or topic.
 
-## What it does
-
-Profile Curator suggests up to six pins and groups related projects into workflows and categories. It flags possible omissions before you publish.
-
-Use it when choosing which public repositories to feature on GitHub. Replacing a profile README can remove useful links and personal notes.
+Check the proposed changes before publishing. Replacing your profile README can remove links and personal notes.
 
 ## Quick start
 
-You need Python 3.10 or newer, internet access and a browser. Extract the whole project. Keep the launchers beside `curator.py`, `editorial.py`, `grouping.py` and `copy.json`.
+You need Python 3.10 or newer, internet access and a browser. Extract the whole project and keep the launchers beside the Python files.
 
 - **Windows** - Double-click `Start.cmd`. If needed, [install Python](https://www.python.org/downloads/windows/) and enable the launcher or add Python to PATH.
 - **Linux** - Choose **Run in Terminal** for `Start.sh` or run `sh Start.sh`.
@@ -24,11 +20,9 @@ You need Python 3.10 or newer, internet access and a browser. Extract the whole 
 
 Use **Open original** and **Open draft** to compare the two versions. Keep your original if the draft is empty or incomplete. Select **End review** or press Ctrl+C when finished.
 
-## Limitations
-
 The scan reads public GitHub data. Nothing is published. Launchers save no review folder. Your browser may keep history. Closing a tab leaves the preview running until 15 idle minutes pass.
 
-## Requirements and troubleshooting
+## Troubleshooting
 
 If GitHub limits requests, try again later. Without a matching public profile repository, the review starts from an empty original. An existing profile repository needs a readable, nonempty README.
 
@@ -55,7 +49,8 @@ Inspect the scores, grouping, draft sections and changes in `scores.json`. Publi
 Check removed links, changed labels, replaced headings and unmatched text. **Compare changes** shows the full diff.
 Profile Curator matches standard Markdown repository links. Check complex HTML, tables and heavily formatted text manually.
 
-Local overrides take priority over substantive profile descriptions, followed by repository metadata.
+Each scan reads the current project READMEs. Draft entries and pin cards use introductory prose from those files.
+If an introduction is missing or unreadable, review the flagged entry manually. GitHub About text still informs scoring and grouping.
 The draft keeps custom labels and checks repository titles. A unique shorter label can drop a trailing Public suffix.
 Links still use the complete repository name.
 
@@ -66,15 +61,10 @@ Introductions can carry over when section membership and order match. Check gene
 
 <a id="customize-descriptions-and-order"></a>
 <details>
-<summary>Customize descriptions and order</summary>
+<summary>Customize project order</summary>
 
-Keep local edits and saved reviews private. Do not commit personalized configuration.
-In `copy.json`, use exact repository names as keys and quoted descriptions as values. The distributed file contains `{}`.
-Save your own file under `~/.local/share/profile-curator/accounts/<lowercase-username>/`.
-Scans read overrides only from the selected account's directory. Move existing
-customizations out of the checkout before upgrading.
-Start with an action, state the result and include a natural search phrase within 160 characters.
-Use short sentences and avoid em dashes.
+Scans ignore legacy `copy.json` files and previous profile descriptions. Edit the opening paragraph of the project README to update its summary.
+Keep account settings under `~/.local/share/profile-curator/accounts/<lowercase-username>/`.
 
 For manual ordering, save a JSON array of repository names in `workflow.json` in the same account directory.
 Priority pins keep their places. Manual ordering takes precedence over inferred workflows.

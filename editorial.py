@@ -20,6 +20,51 @@ def useful(value):
             and not re.search(r'https?://|[<>\[\]`]|\b(?:todo|placeholder|coming soon)\b', value, re.I))
 
 
+def _short_summary(paragraph):
+    """Prefer complete sentences within the card limit."""
+    if len(paragraph) <= 160:
+        return paragraph
+    ends = list(re.finditer(r'[.!?](?=\s)', paragraph[:161]))
+    if ends and ends[-1].end() >= 24:
+        return paragraph[:ends[-1].end()]
+    return (paragraph[:160].rpartition(' ')[0] or paragraph[:159]) + '…'
+
+
+def readme_summary(doc):
+    """Extract introductory prose only, stopping before unrelated sections."""
+    text = doc[:32768].lstrip('\ufeff').replace('\r\n', '\n')
+    text = re.sub(r'\A---\n.*?\n---(?:\n|$)', '', text, count=1, flags=re.S)
+    text = re.sub(r'<!--.*?(?:-->|\Z)', '\n', text, flags=re.S)
+    lines = []
+    fence = ''
+    for line in text.splitlines() + ['']:
+        value = line.strip()
+        if fence:
+            if value.startswith(fence) and not value.strip(fence[0]):
+                fence = ''
+            continue
+        marker = re.match(r'^\x60{3,}|^~{3,}', value)
+        if marker:
+            fence = marker[0]
+        elif (value and not line.startswith(('    ', '\t'))
+              and not re.match(r'[#<>!|]|^\[!|^[-*+] |^\d+[.)] |^[-=]+$', value)):
+            lines.append(value)
+            continue
+        if lines:
+            paragraph = ' '.join(lines)
+            lines.clear()
+            paragraph = re.sub(r'\[([^]]+)\]\([^)]+\)', r'\1', paragraph)
+            paragraph = re.sub(r'\*\*|\x60', '', paragraph)
+            if re.match(r'(?i)^(?:version +|v)?\d+\.\d+\b', paragraph) or paragraph.count('·') >= 2:
+                continue
+            if useful(paragraph[:260]) and not re.search(r'https?://|[<>\[\]]', paragraph):
+                return _short_summary(paragraph)
+        if value.startswith('##') and value.strip('# ').lower() not in {
+                'overview', 'introduction', 'what it does', 'about', 'description'}:
+            break
+    return ''
+
+
 def project_title(doc, name):
     """Accept a short title related to the slug, never arbitrary README markup."""
     match = re.search(r'(?m)^# +([^\n]+)', doc[:4096])
@@ -81,9 +126,10 @@ def apply_copy(rows, entries, edits):
         if not label or label.lower() == name.lower():
             label = title or label or name.replace('-', ' ')
         row['label'] = label
-        row['copy_source'] = ('Local override' if name in edits else
-                              'Current profile' if text else 'Repository description')
-        if text and name not in edits:
+        if 'readme_summary' in row:
+            row['copy_source'] = ('Current README' if row['readme_summary'] else
+                                  'Review needed: no usable README introduction')
+        elif text:
             row['profile_copy'] = text
     concise_labels(rows)
 

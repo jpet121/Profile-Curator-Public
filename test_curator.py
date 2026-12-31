@@ -10,7 +10,7 @@ class LiteralRendering(unittest.TestCase):
     def test_literal_label_and_description(self):
         name = '_demo_'
         row = c.assess(project(name), 'tests')
-        row['description'] = '# Notes [link](url) <tag>'
+        row['readme_summary'] = '# Notes [link](url) <tag>'
         groups = {c.OTHER: [name]}
         draft = c.markdown('sample-owner', groups, {name: row}, {})
         self.assertIn(r'[\_demo\_](' + 'https://github.com/sample-owner' + '/' + name + ')', draft)
@@ -19,7 +19,8 @@ class LiteralRendering(unittest.TestCase):
         self.assertIn('&lt;tag&gt;', html)
         self.assertNotIn('<tag>', html)
         for source, literal in [("1. Check", r"1\. Check"), ("- Check", r"\- Check"), ("3.14", "3.14")]:
-            self.assertIn("   " + literal, c.markdown('sample-owner', groups, {name: row}, {name: source}))
+            row["readme_summary"] = source
+            self.assertIn("   " + literal, c.markdown('sample-owner', groups, {name: row}, {}))
 
 
 class DescriptionLimits(unittest.TestCase):
