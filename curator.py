@@ -58,6 +58,16 @@ def username(value):
     return name.lower()
 
 
+DATA = Path.home() / '.local' / 'share' / 'profile-curator'
+
+
+def default_account():
+    try:
+        return (DATA / 'account.txt').read_text(encoding='utf-8').strip()
+    except FileNotFoundError:
+        return ''
+
+
 def ask_username():
     while True:
         print('GitHub username (Enter to cancel): ', file=sys.stderr, end='', flush=True)
@@ -187,17 +197,61 @@ def _group_candidates(rows, pool, priority, manual, groups, explanations):
     info = {k: features(rows[k]) for k in remaining.union(priority)}
     for title, stages in sequences(info, remaining, set(priority) - set(manual)):
         keys = [k for k in stages if k in pool]
+        while title in groups:
+            title += " (automatic)"
         groups[title] = keys
         explanations[title] = dict(stages=[
             dict(key=k, task=task, evidence=evidence, pinned=k in priority)
             for k, (task, evidence) in stages.items()])
     for title, keys, term in categories(info, remaining, rows):
+        while title in groups:
+            title += " (automatic)"
         groups[title] = keys
         explanations[title] = dict(subject=term)
     return remaining
 
 
-def organize(rows, order=()):
+def local_groups(directory):
+    path = directory / 'groups.json'
+    if not path.exists():
+        return FLOW, []
+    data = json.loads(path.read_text(encoding='utf8'))
+    if not isinstance(data, dict) or not isinstance(data.get('categories', []), list):
+        raise ValueError('Expected an object with a categories list in groups.json.')
+    title = data.get('workflow', FLOW)
+    rules = data.get('categories', [])
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError('Provide a workflow title.')
+    names = {FLOW, PINS, OTHER, title}
+    for rule in rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get('title'), str) or not rule['title'].strip() or rule['title'] in names:
+            raise ValueError('Use unique category names in groups.json.')
+        names.add(rule['title'])
+        for terms in (rule.get('all', []), rule.get('any')):
+            if not isinstance(terms, list) or not all(isinstance(t, str) and t.strip() for t in terms):
+                raise ValueError('Use lists of search terms in groups.json.')
+        if not rule['any'] or not isinstance(rule.get('minimum', 2), int) or rule.get('minimum', 2) < 1 or not isinstance(rule.get('score', 0), int):
+            raise ValueError('Check category terms, score and minimum in groups.json.')
+    return title, rules
+
+
+def _custom_categories(rows, pool, groups, rules):
+    for rule in rules:
+        keys = []
+        for key in pool:
+            row = rows[key]
+            text = row['focus'].casefold()
+            if (row['score'] >= rule.get('score', 0)
+                    and all(t.casefold() in text for t in rule.get('all', []))
+                    and any(t.casefold() in text for t in rule['any'])):
+                keys.append(key)
+        if len(keys) >= rule.get('minimum', 2):
+            groups[rule['title']] = keys
+            for key in keys:
+                del pool[key]
+
+
+def organize(rows, order=(), rules=()):
     explanations = {}
     groups = {}
     ranked = sorted(rows, key=lambda k: (-rows[k]['score'], k))
@@ -219,6 +273,7 @@ def organize(rows, order=()):
                                                     pinned=k in priority) for k in manual])
         for k in manual:
             pool.pop(k, None)
+    _custom_categories(rows, pool, groups, rules)
     remaining = _group_candidates(rows, pool, priority, manual, groups, explanations)
     pins = priority + [k for k in pool if k in remaining and eligible(k)][:PIN_LIMIT - len(priority)]
     if pins:
@@ -380,8 +435,8 @@ def _diff(original, draft):
                     for line in lines)
 
 
-def _load_descriptions():
-    path = HOME / 'copy.json'
+def _load_descriptions(directory):
+    path = directory / 'copy.json'
     if not path.exists():
         return {}
     edits = json.loads(path.read_text(encoding='utf8'))
@@ -409,8 +464,8 @@ def _load_projects(user, allow_new=False):
     return profile, repos
 
 
-def workflow():
-    path = HOME / 'workflow.json'
+def workflow(directory=None):
+    path = (directory or HOME) / 'workflow.json'
     if not path.exists():
         return []
     names = json.loads(path.read_text(encoding='utf8'))
@@ -421,7 +476,8 @@ def workflow():
 
 def scan(user, *, allow_new=False):
     user = username(user)
-    edits = _load_descriptions()
+    directory = DATA / 'accounts' / user
+    edits = _load_descriptions(directory)
     profile, repos = _load_projects(user, allow_new)
     original = readme(profile, preserve_bom=True) if profile else ''
     if profile and not original.removeprefix('\ufeff').strip():
@@ -432,10 +488,14 @@ def scan(user, *, allow_new=False):
         rows = {k: assess(repos[k], doc) for k, doc in zip(repos, docs)}
     if len(rows) > 1 and all(row['missing'] for row in rows.values()):
         raise ValueError('No project READMEs available. Check GitHub and retry.')
-    groups, explanations = organize(rows, workflow())
+    title, rules = local_groups(directory)
+    groups, explanations = organize(rows, workflow(directory), rules)
     old, entries = editorial.previous(original, rows)
     editorial.apply_copy(rows, entries, edits)
     sections = editorial.plan(groups, rows, explanations, old, PINS, OTHER, FLOW)
+    for section in sections:
+        if section['title'] == editorial.heading(FLOW) and title != FLOW:
+            section['title'] = editorial.heading(title)
     links = list(chain.from_iterable(section['keys'] for section in sections))
     if len(links) != len(set(links)) or set(links).union(groups.get(PINS, [])) != set(rows):
         raise ValueError('Draft coverage check failed.')
@@ -458,6 +518,8 @@ def run(user, root):
 
 
 def _export(files, root):
+    if root.resolve().is_relative_to(HOME):
+        raise ValueError('Save reviews outside the application folder.')
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix='review-', dir=root))
     try:
@@ -528,7 +590,7 @@ if __name__ == '__main__':
     parser.add_argument('--open', action='store_true', help='Open the browser preview.')
     args = parser.parse_args()
     try:
-        user = args.username or args.account or ask_username()
+        user = args.username or args.account or default_account() or ask_username()
         if user is None:
             parser.exit(0, 'Cancelled.\n')
         files = scan(user, allow_new=True)

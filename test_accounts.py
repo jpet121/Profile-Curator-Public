@@ -25,7 +25,11 @@ class Accounts(unittest.TestCase):
 
     def test_launcher_reprompts_and_cancels(self):
         cmd = [os.environ['COMSPEC'], '/d', '/c', 'Start.cmd'] if os.name == 'nt' else ['sh', 'Start.sh']
-        env = dict(os.environ, DISPLAY='', WAYLAND_DISPLAY='')
+        with tempfile.TemporaryDirectory() as home:
+            self.check_launcher(cmd, home)
+
+    def check_launcher(self, cmd, home):
+        env = dict(os.environ, DISPLAY='', WAYLAND_DISPLAY='', HOME=home, USERPROFILE=home)
         result = subprocess.run(cmd, cwd=c.HOME, env=env, input=b'bad/name\n\n',
                                 capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)

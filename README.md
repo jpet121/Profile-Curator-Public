@@ -70,11 +70,13 @@ Introductions can carry over when section membership and order match. Check gene
 
 Keep local edits and saved reviews private. Do not commit personalized configuration.
 In `copy.json`, use exact repository names as keys and quoted descriptions as values. The distributed file contains `{}`.
-Scans preserve this file. Overrides apply to matching names across accounts.
+Save your own file under `~/.local/share/profile-curator/accounts/<lowercase-username>/`.
+Scans read overrides only from the selected account's directory. Move existing
+customizations out of the checkout before upgrading.
 Start with an action, state the result and include a natural search phrase within 160 characters.
 Use short sentences and avoid em dashes.
 
-For manual ordering, save a JSON array of repository names in `workflow.json` beside `curator.py`.
+For manual ordering, save a JSON array of repository names in `workflow.json` in the same account directory.
 Priority pins keep their places. Manual ordering takes precedence over inferred workflows.
 
 </details>
@@ -112,3 +114,15 @@ A lone independent project without an introduction can appear below the main gro
 Run `python3 -B -m unittest discover -v` for offline tests in a Git checkout.
 
 </details>
+
+## Optional local account
+
+Save one public GitHub username in `~/.local/share/profile-curator/account.txt`
+under your home folder (on Windows, start at `%USERPROFILE%`). Launching
+without a username uses this setting. A command-line username overrides it.
+Remove the file to restore the prompt. Never put credentials in this file.
+
+For custom sections, add `groups.json` next to the account's `workflow.json`.
+For example, `{"workflow":"Build order","categories":[{"title":"Maps","any":["atlas","map"],"minimum":2}]}`.
+Each category can also require every term in an `all` list and a minimum `score`.
+Rules apply in order to available projects after priority pins and manual steps.

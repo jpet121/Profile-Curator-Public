@@ -3,3 +3,8 @@ __pycache__/
 reviews/
 review-*/
 /workflow.json
+
+/account.txt
+/accounts/
+/recovery/
+*.bundle
